@@ -1,0 +1,469 @@
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.Xml;
+using System.Text;
+using System.Windows.Forms;
+using System.IO;
+
+namespace ToolboxMenu
+{
+    public partial class Form1 : Form
+    {
+        public Form1()
+        {
+            InitializeComponent();
+        }
+
+        //private ContextMenu cm = new ContextMenu();
+        private ContextMenuStrip cm = new ContextMenuStrip();
+        private confStore conf = new confStore();
+        private ImageList icoList = new ImageList();
+        // load menu :)
+
+        private Timer timCloseDelay = new Timer();
+
+
+        private void logToFile(string text)
+        {
+
+        }
+
+        private XmlAttribute FindAttribute(string name, XmlNode node)
+        {
+            for (int i = 0; i < node.Attributes.Count; i++)
+            {
+                if (node.Attributes[i].Name == name)
+                {
+                    return node.Attributes[i];
+                }
+            }
+            return null;
+        }
+
+
+        //private void BuildSubmenu(XmlNode parent, MenuItem parentMenu)
+        private void BuildSubmenu(XmlNode parent, ToolStripMenuItem parentMenu)
+        {
+            foreach (XmlNode n in parent)
+            {
+                XmlAttribute a;
+                // chekc if this is a submenu
+                if ((a = FindAttribute("submenu", n)) != null)
+                {
+                    // this have subnodes, add menuitem and run search for subnodes
+                    //MenuItem mi = new MenuItem();
+                    ToolStripMenuItem mi = new ToolStripMenuItem();
+                    string name = Convert.ToString(((a = FindAttribute("text", n)) == null ? "-err:" + parent.NamespaceURI + "-" : a.Value));
+                    mi.Text = name;
+                    //mi.AutoSize = false;
+                    //mi.Height = 35;
+                    // do we have ico attribute ?
+                    XmlAttribute ico = FindAttribute("ico", n);
+                    if (ico != null)
+                    {
+                        try
+                        {
+                            string icoPath = ico.Value;
+                            Image img = Image.FromFile(icoPath);
+                            mi.Image = img;
+                        }
+                        catch { }
+                    }
+
+                    if (parentMenu == null)
+                    {
+                        //cm.MenuItems.Add(mi);
+                        cm.Items.Add(mi);
+                    }
+                    else
+                    {
+                        //parentMenu.MenuItems.Add(mi);
+                        parentMenu.DropDownItems.Add(mi);
+                    }
+                    // scan subnode
+                    BuildSubmenu(n, mi);
+                }
+                else
+                {
+                    // Normal menu item (or separator)
+                    //MenuItem mi = new MenuItem();
+                    string path = Convert.ToString(((a = FindAttribute("path", n)) == null ? "" : a.Value));
+                    bool rel = Convert.ToBoolean(((a = FindAttribute("relative", n)) == null ? 0 : Convert.ToInt32(a.Value)));
+                    string name = Convert.ToString(n.InnerText);
+                    bool elev = Convert.ToBoolean(((a = FindAttribute("elevated", n)) == null ? 0 : Convert.ToInt32(a.Value)));
+                    string param = Convert.ToString(((a = FindAttribute("params", n)) == null ? "" : a.Value));
+                    // add an separator
+                    if (name.Trim() == "-")
+                    {
+                        ToolStripSeparator mi = new ToolStripSeparator();
+                        //mi.Tag = new int();
+                        //mi.Tag = conf.Counter;
+                        //mi.Click += new EventHandler(ContexMenuItem_Click);
+                        //if (mi.Text != "-") mi.Click += new EventHandler(mi_Click);
+                        //conf.Add(conf.Counter, name, path, rel);
+                        if (parentMenu == null)
+                        {
+                            //cm.MenuItems.Add(mi);
+                            cm.Items.Add(mi);
+                        }
+                        else
+                        {
+                            //parentMenu.MenuItems.Add(mi);
+                            parentMenu.DropDownItems.Add(mi);
+                        }
+                    }
+                        // or add an geniue menu item :)
+                    else
+                    {
+                        var mi = new ToolStripMenuItem();
+                        mi.Text = name;
+                        mi.Tag = new int();
+                        mi.Tag = conf.Counter;
+                        XmlAttribute noIco = FindAttribute("noico", n);
+                        bool noIcon = false;
+                        if (noIco != null) {
+                            noIcon = true;
+                        }
+                        XmlAttribute xicoPath = FindAttribute("ico", n);
+                        string icoPath = (xicoPath != null ? Convert.ToString(xicoPath.Value) : "");
+                        if (!noIcon)
+                        {
+                            try
+                            {
+                                // pull icon from app
+                                if (icoPath == "")
+                                {
+                                    Icon ico = Icon.ExtractAssociatedIcon(path);
+                                    icoList.Images.Add(conf.Counter.ToString(), ico);
+                                    mi.Image = icoList.Images[conf.Counter.ToString()];
+                                }
+                                else
+                                {
+                                    Image img = Image.FromFile(icoPath);
+                                    icoList.Images.Add(conf.Counter.ToString(), img);
+                                    mi.Image = icoList.Images[conf.Counter.ToString()];
+                                }
+                            }
+                            catch { }
+                        }
+                        //mi.Click += new EventHandler(ContexMenuItem_Click);
+                        //if (mi.Text != "-") mi.Click += new EventHandler(mi_Click);
+                        mi.Click += new EventHandler(mi_Click);
+                        conf.Add(conf.Counter, name, path, param, rel, elev);
+                        if (parentMenu == null)
+                        {
+                            //cm.MenuItems.Add(mi);
+                            cm.Items.Add(mi);
+                        }
+                        else
+                        {
+                            //parentMenu.MenuItems.Add(mi);
+                            parentMenu.DropDownItems.Add(mi);
+                        }
+                    } // end if (menuItem/Separator)
+                } // end if-else (submenu/item)
+            }
+            // add close menuitem
+            {
+                //MenuItem mi = new MenuItem();
+                //MenuItem mis = new MenuItem();
+                ToolStripMenuItem mi = new ToolStripMenuItem();
+                //ToolStripMenuItem mis = new ToolStripMenuItem();
+                var mis = new ToolStripSeparator();
+                //mis.Text = "-";
+                
+
+                mi.Text = "Close";
+                mi.Tag = new int();
+                mi.Tag = -1;
+                mi.Image = ToolboxMenu.Properties.Resources.ico_exit;
+                //mi.Click += new EventHandler(ContexMenuItem_Click);
+                mi.Click += new EventHandler(mi_Click);
+                if (parentMenu == null)
+                {
+                    //cm.MenuItems.Add(mis);
+                    cm.Items.Add(mis);
+                    //cm.MenuItems.Add(mi);
+                    cm.Items.Add(mi);
+                }
+                else
+                {
+                    //parentMenu.MenuItems.Add(mis);
+                    //parentMenu.MenuItems.Add(mi);
+                    parentMenu.DropDownItems.Add(mis);
+                    parentMenu.DropDownItems.Add(mi);
+                }
+            }
+        }
+
+        void mi_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                //MenuItem mi = (MenuItem)sender;
+                ToolStripMenuItem mi = (ToolStripMenuItem)sender;
+                //MessageBox.Show(mi.Text+" ["+mi.Tag.ToString()+"]");
+                if ((int)mi.Tag == -1)
+                {
+                    this.Close();
+                    return;
+                }
+                cnfItem it = conf[(int)mi.Tag];
+                //MessageBox.Show("Program: " + it.Name + "\n" + "Path: " + it.Path);
+                string basePath = Path.GetDirectoryName(Application.ExecutablePath)+@"\";
+                string path="";
+                string param = it.Params.Trim();
+                bool elevated = it.Elevated;
+                if (it.Relative) path = basePath;
+                path += it.Path;
+                if (!File.Exists(path))
+                {
+                    //noCloseOnMenu = true;
+                    timCloseDelay.Enabled = false;
+                    //throw new FileNotFoundException("File not found: " + path + "\nPath: " + it.Path + "\nRelative: " + it.Relative.ToString());
+                    MessageBox.Show("File not found: " + path + "\nPath: " + it.Path + "\nRelative: " + it.Relative.ToString(), "Exec error: " + it.Name, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1);
+                }
+                else
+                {
+                    try
+                    {
+                        System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(path);
+                        if (param.Length > 0)
+                        {
+                            psi.Arguments = param;
+                        }
+                        if (elevated) psi.Verb = "runas";
+                        System.Diagnostics.Process.Start(psi);
+                        //System.Diagnostics.Process.Start(path);
+                    }
+                    catch (Exception ee)
+                    {
+                        MessageBox.Show(ee.Message, "Exec error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            this.Close();
+        }
+
+        private void BuildMenu()
+        {
+            string path;
+            XmlDocument doc;
+            XmlElement root;
+            // build path
+            path = Path.GetDirectoryName(Application.ExecutablePath)+@"\MenuConfig.xml";
+            if (!File.Exists(path)) throw new FileNotFoundException("File not exists.", path);
+            conf.Clear();
+            // load config file
+            doc = new XmlDocument();
+            doc.Load(path);
+            root = doc.DocumentElement;
+            // try setup icon size
+            try
+            {
+                XmlAttribute icosz = FindAttribute("iconsize", root);
+                if (icosz != null)
+                {
+                    int sz = Convert.ToInt32(icosz.Value);
+                    icoList.ImageSize = new Size(sz, sz);
+                    cm.ImageScalingSize = new System.Drawing.Size(sz, sz);
+                }
+            }
+            catch { }
+            BuildSubmenu(root, null);
+        }
+
+        private void ToolStrip_Closed(Object sender, ToolStripDropDownClosedEventArgs e)
+        {
+            //if (!noCloseOnMenu) 
+                //this.Close();
+            timCloseDelay.Enabled = true;
+        }
+
+        private void Form1_Load(object sender, EventArgs e)
+        {
+            
+            //this.Close();
+            //this.WindowState = FormWindowState.Minimized;
+        }
+
+        private void Form1_MouseLeave(object sender, EventArgs e)
+        {
+            this.Close();
+        }
+
+        private void Form1_Shown(object sender, EventArgs e)
+        {
+            // config timerDelay
+            timCloseDelay.Interval = 1000;
+            timCloseDelay.Enabled = false;
+            timCloseDelay.Tick += new EventHandler(timCloseDelay_Tick);
+            // menu
+            icoList.ImageSize = new Size(24,24);
+            Point pos = new Point(), pos2 = new Point();
+            pos = this.PointToScreen(Cursor.Position);
+            pos2 = this.PointToScreen(this.Location);
+            cm.Closed += new ToolStripDropDownClosedEventHandler(ToolStrip_Closed);
+            cm.ImageScalingSize = new System.Drawing.Size(24, 24);
+            
+            // build menu :)
+            BuildMenu();
+            //MessageBox.Show("Cursor: " + pos.ToString() + "\n" + "Form: " + pos2.ToString());
+            cm.Show(this, new Point(Cursor.Position.X - this.Location.X, Cursor.Position.Y - this.Location.Y - 25));
+        }
+
+        void timCloseDelay_Tick(object sender, EventArgs e)
+        {
+            this.Close();
+        }
+    }
+
+    public class cnfItem
+    {
+        private int id;
+        private string name;
+        private string path;
+        private bool elevated = false;
+        private bool relative = false;
+        private string param;
+
+        public int Id { get { return id; } set { id = value; } }
+        public string Name { get { return name; } set { name = value; } }
+        public string Path { get { return path; } set { path = value; } }
+        public bool Relative { get { return relative; } set { relative = value; } }
+        public bool Elevated {  get { return elevated; } set { elevated = value; } }
+        public string Params {  get { return param; } set { param = value; } }
+        /// <summary>
+        /// Constructor
+        /// </summary>
+        /// <param name="_id">Item Id</param>
+        /// <param name="_name">Item Name</param>
+        /// <param name="_path">Path</param>
+        /// <param name="_relative">Using relative</param>
+        public cnfItem(int _id, string _name, string _path, bool _relative = false)
+        {
+            id = _id;
+            name = _name;
+            path = _path;
+            relative = _relative;
+            elevated = false;
+        }
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="_id">Item Id</param>
+        /// <param name="_name">Item Name</param>
+        /// <param name="_path">Path</param>
+        /// <param name="_relative">Using relative</param>
+        /// <param name="_elevated">Progrm require elevated privileges</param>
+        public cnfItem(int _id, string _name, string _path, bool _relative = false, bool _elevated = false)
+        {
+            id = _id;
+            name = _name;
+            path = _path;
+            relative = _relative;
+            elevated = _elevated;
+        }
+
+        /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="_id">Item Id</param>
+        /// <param name="_name">Item Name</param>
+        /// <param name="_path">Path</param>
+        /// <param name="_param">Parameters for programm</param>
+        /// <param name="_relative">Using relative</param>
+        /// <param name="_elevated">Progrm require elevated privileges</param>
+        public cnfItem(int _id, string _name, string _path, string _param, bool _relative = false, bool _elevated = false)
+        {
+            id = _id;
+            name = _name;
+            path = _path;
+            param = _param;
+            relative = _relative;
+            elevated = _elevated;
+        }
+
+        /// <summary>
+        /// Empty constructor
+        /// </summary>
+        public cnfItem()
+        {
+            id = 0;
+            name = "";
+            path = "";
+            relative = false;
+            elevated = false;
+        }
+    }
+    public class confStore
+    {
+        private List<cnfItem> list = new List<cnfItem>();
+        private int counter;
+
+        public int Count { get { return list.Count; } }
+        /// <summary>
+        /// Contains next-Id value
+        /// </summary>
+        public int Counter { get { return counter; } }
+
+        public void Add(int id, string name, string path, bool relative)
+        {
+            list.Add(new cnfItem(id, name, path, relative));
+            counter++;
+        }
+
+        public void Add(int id, string name, string path, bool relative, bool elevated)
+        {
+            list.Add(new cnfItem(id, name, path, relative, elevated));
+            counter++;
+        }
+
+        public void Add(int id, string name, string path, string param, bool relative, bool elevated)
+        {
+            list.Add(new cnfItem(id, name, path, param, relative, elevated));
+            counter++;
+        }
+
+        public cnfItem this[int id]
+        {
+            get
+            {
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (list[i].Id == id) return list[i];
+                }
+                throw new ArgumentOutOfRangeException("id", "This is no valid id");
+            }
+        }
+
+        /*public cnfItem this[int idx]
+        {
+            get
+            {
+                if (idx >= list.Count) throw new IndexOutOfRangeException("Index=" + idx.ToString());
+                return list[idx];
+            }
+        }*/
+
+        public void Clear()
+        {
+            list.Clear();
+            counter = 1;
+        }
+
+        public confStore()
+        {
+            counter = 1;
+            Clear();
+        }
+    }
+
+}
