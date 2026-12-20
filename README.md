@@ -136,3 +136,6 @@ Example:
 ## License
 
 MIT - see [LICENSE](LICENSE).
+
+---
+# EOF
