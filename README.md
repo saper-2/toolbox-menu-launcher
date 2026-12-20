@@ -2,6 +2,8 @@ Toolbox Menu Launcher
 ---
 Program creates a menu with programs items that can be launched.
 
+![Toolbox Menu with nested submenus](screenshots/toolbox-menu-screenshot.png)
+
 Clicking item with Ctrl result displaying item info.
 Clicking item with Shift force item into elevated privileged mode.
 
@@ -29,6 +31,7 @@ Required attributes are:
 ```path="path\to\..\the_program.exe"``` - path to the program/script
 Optional attributes are:
 ```ico="..\relative\path\to_the_icon.png"``` - path to the program icon
+```noico="1"``` - don't show any icon for this item (neither from `ico` nor extracted from the program), can have any value (matters attribute name `noico`)
 ```elevated="1"``` - run program with elevated privileges (as Admin)
 ```params="a b c d e"``` - parameters for the program
 ```cwd="xxx"``` - set working directory for application. Default: path is set to item program exe file location
@@ -39,6 +42,8 @@ Jump List (Windows 7+)
 Right-click on the pinned ToolboxMenu taskbar button shows:
 * **Recent** - recently launched items (most recent on top). Items can be removed from the list via Jump List context menu.
 * **Tasks** - items marked with `task` attribute (in config order).
+
+![Jump List with Recent and Tasks](screenshots/toolbox-menu-screenshot2.png)
 
 Jump List items run `ToolboxMenu.exe --run KEY`, so `elevated`, `params`, `cwd` and `relative` work the same as from the menu
 (holding Shift while clicking forces elevated mode). KEY is a hash of path/params/cwd/relative/elevated, so changing the
@@ -59,3 +64,32 @@ Example:
 </menu>
 ```
 
+---
+Example `MenuConfig.xml` file:
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<menu iconsize="24" recent="10" recenttitle="Recent">
+	<item relative="1" path="..\Tools\FileZilla\filezilla.exe" task="1">File Zilla FTP</item>
+	<item submenu="1" text="Hash and String tools" ico="icons\hash.png">
+		<item relative="1" path="..\Tools\StringHaszers.exe">MD5/SHA1/SHA512/Base64</item>
+	</item>
+	<item relative="1" path="">-</item>
+	<item submenu="1" text="DBs" ico="icons\database.png">
+		<item path="..\DB-Tools\FlameRobin-0.9.3.2077-x64\flamerobin.exe" relative="1">Flamerobin (Firebird)</item>
+		<item path="..\DB-Tools\DBeaver\dbeaver\dbeaver.exe" relative="1">DBeaver Universal DB Manager</item>
+		<item submenu="1" text="PostgreSQL" ico="..\DB-Tools\pgAdmin\v4-1.6\pgAdmin4.png">
+			<item path="..\DB-Tools\pgAdmin\v3-1.22\pgadmin3.exe" relative="1">pgAdmin 3</item>
+			<item path="..\DB-Tools\pgAdmin\v4-4.14\runtime\pgAdmin4.exe" relative="1">pgAdmin 4</item>
+		</item>
+	</item>
+	<item submenu="1" text="Other" ico="icons\other.png">
+		<item submenu="1" text="Tools">
+			<item relative="0" path="D:\Tools\SysTools\SysinternalsSuite\procexp64.exe" elevated="1" task="1">Process Explorer</item>
+		</item>
+		<item relative="1" path="..\Tools\augenmass-master\augenmass.html">Augenmass HTML</item>
+		<item relative="1" path="..\Tools\HxD-HexEditor\HxD.exe">HxD Hex Editor</item>
+		<item relative="0" path="D:\Programs\OBS-Studio\bin\64bit\obs64.exe">OBS Studio (x64)</item>
+		<item relative="0" path="D:\Programs\Shotcut\shotcut.exe">shotCut</item>
+	</item>
+</menu>
+```
