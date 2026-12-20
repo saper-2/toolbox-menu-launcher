@@ -22,6 +22,7 @@ namespace ToolboxMenu
         private confStore conf = new confStore();
         private ImageList icoList = new ImageList();
         // load menu :)
+        private bool DontCloseApp = false;
 
         private Timer timCloseDelay = new Timer();
 
@@ -49,6 +50,7 @@ namespace ToolboxMenu
         {
             foreach (XmlNode n in parent)
             {
+                if (n.NodeType != XmlNodeType.Element) continue; // skip comments etc.
                 XmlAttribute a;
                 // chekc if this is a submenu
                 if ((a = FindAttribute("submenu", n)) != null)
@@ -91,10 +93,7 @@ namespace ToolboxMenu
                     // Normal menu item (or separator)
                     //MenuItem mi = new MenuItem();
                     string path = Convert.ToString(((a = FindAttribute("path", n)) == null ? "" : a.Value));
-                    bool rel = Convert.ToBoolean(((a = FindAttribute("relative", n)) == null ? 0 : Convert.ToInt32(a.Value)));
                     string name = Convert.ToString(n.InnerText);
-                    bool elev = Convert.ToBoolean(((a = FindAttribute("elevated", n)) == null ? 0 : Convert.ToInt32(a.Value)));
-                    string param = Convert.ToString(((a = FindAttribute("params", n)) == null ? "" : a.Value));
                     // add an separator
                     if (name.Trim() == "-")
                     {
@@ -152,7 +151,7 @@ namespace ToolboxMenu
                         //mi.Click += new EventHandler(ContexMenuItem_Click);
                         //if (mi.Text != "-") mi.Click += new EventHandler(mi_Click);
                         mi.Click += new EventHandler(mi_Click);
-                        conf.Add(conf.Counter, name, path, param, rel, elev);
+                        conf.Add(ConfigLoader.ItemFromNode(n, conf.Counter));
                         if (parentMenu == null)
                         {
                             //cm.MenuItems.Add(mi);
@@ -201,54 +200,109 @@ namespace ToolboxMenu
 
         void mi_Click(object sender, EventArgs e)
         {
-            try
+            if (Control.ModifierKeys == Keys.Control)
             {
-                //MenuItem mi = (MenuItem)sender;
-                ToolStripMenuItem mi = (ToolStripMenuItem)sender;
-                //MessageBox.Show(mi.Text+" ["+mi.Tag.ToString()+"]");
-                if ((int)mi.Tag == -1)
+                try
                 {
-                    this.Close();
-                    return;
-                }
-                cnfItem it = conf[(int)mi.Tag];
-                //MessageBox.Show("Program: " + it.Name + "\n" + "Path: " + it.Path);
-                string basePath = Path.GetDirectoryName(Application.ExecutablePath)+@"\";
-                string path="";
-                string param = it.Params.Trim();
-                bool elevated = it.Elevated;
-                if (it.Relative) path = basePath;
-                path += it.Path;
-                if (!File.Exists(path))
-                {
-                    //noCloseOnMenu = true;
-                    timCloseDelay.Enabled = false;
-                    //throw new FileNotFoundException("File not found: " + path + "\nPath: " + it.Path + "\nRelative: " + it.Relative.ToString());
-                    MessageBox.Show("File not found: " + path + "\nPath: " + it.Path + "\nRelative: " + it.Relative.ToString(), "Exec error: " + it.Name, MessageBoxButtons.OK, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1);
-                }
-                else
-                {
-                    try
+                    DontCloseApp = true; // preven from closing app
+                    //MenuItem mi = (MenuItem)sender;
+                    ToolStripMenuItem mi = (ToolStripMenuItem)sender;
+                    //MessageBox.Show(mi.Text+" ["+mi.Tag.ToString()+"]");
+                    if ((int)mi.Tag == -1)
                     {
-                        System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(path);
-                        if (param.Length > 0)
+                        this.Close();
+                        return;
+                    }
+                    cnfItem it = conf[(int)mi.Tag];
+                    //MessageBox.Show("Program: " + it.Name + "\n" + "Path: " + it.Path);
+                    string basePath = Path.GetDirectoryName(Application.ExecutablePath) + @"\";
+                    string path = "";
+                    string param = it.Params.Trim();
+                    bool elevated = it.Elevated;
+                    if (Control.ModifierKeys == Keys.Shift)
+                    {
+                        elevated = true;
+                    }
+                    string cwd = it.WorkDir;
+                    if (it.Relative) path = basePath;
+                    path += it.Path;
+                    bool pathOK = File.Exists(path);
+                    bool cwdOK = (Directory.Exists(cwd) && cwd.Length > 0);
+                    string cwd2 = "";
+                    if (cwd.Length > 0)
+                    {
+                        if (Directory.Exists(cwd))
                         {
-                            psi.Arguments = param;
+                            cwd2 = cwd;
                         }
-                        if (elevated) psi.Verb = "runas";
-                        System.Diagnostics.Process.Start(psi);
-                        //System.Diagnostics.Process.Start(path);
+                        else
+                        {
+                            cwd2 = Path.GetDirectoryName(path);
+                        }
                     }
-                    catch (Exception ee)
+                    else
                     {
-                        MessageBox.Show(ee.Message, "Exec error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        cwd2 = Path.GetDirectoryName(path);
                     }
+
+                    if (MessageBox.Show(
+                        "Title: " + it.Name + Environment.NewLine +
+                        "Base path: " + basePath + Environment.NewLine +
+                        "Path: " + it.Path + Environment.NewLine +
+                        "Run path: " + path + Environment.NewLine +
+                        "Relative path: " + (it.Relative ? "Yes '" + it.Path + "'" : "No") + Environment.NewLine +
+                        "Params: " + param + Environment.NewLine +
+                        "Elevated: " + (elevated ? "Yes" : "No") + Environment.NewLine +
+                        "Working directory: " + (cwdOK ? "Set ('" + cwd + "') " : "Not set, default ") + "'" + cwd2 + "'" + Environment.NewLine +
+                        "Jump List task: " + (it.Task ? "Yes" : "No") + Environment.NewLine +
+                        "Key: " + it.Key + Environment.NewLine,
+                        "Item info: " + it.Id.ToString(),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information
+                        ) == DialogResult.OK)
+                    {
+                        // do nothing
+                        DontCloseApp = false;
+                        timCloseDelay.Enabled = true;
+                    }
+
+
+                }
+                catch (Exception eee)
+                {
+                    MessageBox.Show(eee.Message, "Info error!", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
-            catch
+            else
             {
+                try
+                {
+                    
+                    //MenuItem mi = (MenuItem)sender;
+                    ToolStripMenuItem mi = (ToolStripMenuItem)sender;
+                    //MessageBox.Show(mi.Text+" ["+mi.Tag.ToString()+"]");
+                    if ((int)mi.Tag == -1)
+                    {
+                        this.Close();
+                        return;
+                    }
+                    cnfItem it = conf[(int)mi.Tag];
+                    bool forceElevated = (Control.ModifierKeys == Keys.Shift);
+                    if (!File.Exists(ItemLauncher.ResolvePath(it)))
+                    {
+                        timCloseDelay.Enabled = false;
+                    }
+                    if (ItemLauncher.Launch(it, forceElevated))
+                    {
+                        // add to "Recent" in taskbar Jump List
+                        JumpListManager.ItemLaunched(it, conf);
+                    }
+                }
+                catch
+                {
+                }
+                this.Close();
             }
-            this.Close();
         }
 
         private void BuildMenu()
@@ -276,14 +330,18 @@ namespace ToolboxMenu
                 }
             }
             catch { }
+            JumpListManager.ReadOptions(root);
             BuildSubmenu(root, null);
         }
 
         private void ToolStrip_Closed(Object sender, ToolStripDropDownClosedEventArgs e)
         {
             //if (!noCloseOnMenu) 
-                //this.Close();
-            timCloseDelay.Enabled = true;
+            //this.Close();
+            if (!DontCloseApp)
+            {
+                timCloseDelay.Enabled = true;
+            }
         }
 
         private void Form1_Load(object sender, EventArgs e)
@@ -295,7 +353,8 @@ namespace ToolboxMenu
 
         private void Form1_MouseLeave(object sender, EventArgs e)
         {
-            this.Close();
+            if (!DontCloseApp)
+                this.Close();
         }
 
         private void Form1_Shown(object sender, EventArgs e)
@@ -311,16 +370,25 @@ namespace ToolboxMenu
             pos2 = this.PointToScreen(this.Location);
             cm.Closed += new ToolStripDropDownClosedEventHandler(ToolStrip_Closed);
             cm.ImageScalingSize = new System.Drawing.Size(24, 24);
+
+            //cm.PreviewKeyDown += new PreviewKeyDownEventHandler(Cm_PreviewKeyDown);
+            //cm.KeyDown += Cm_KeyDown;
             
+
             // build menu :)
             BuildMenu();
             //MessageBox.Show("Cursor: " + pos.ToString() + "\n" + "Form: " + pos2.ToString());
             cm.Show(this, new Point(Cursor.Position.X - this.Location.X, Cursor.Position.Y - this.Location.Y - 25));
+            // refresh Jump List (Tasks from config) after menu is visible
+            this.BeginInvoke(new MethodInvoker(delegate { JumpListManager.Refresh(conf); }));
         }
+      
+
 
         void timCloseDelay_Tick(object sender, EventArgs e)
         {
-            this.Close();
+            if (!DontCloseApp)
+                this.Close();
         }
     }
 
@@ -332,6 +400,7 @@ namespace ToolboxMenu
         private bool elevated = false;
         private bool relative = false;
         private string param;
+        private string workDir;
 
         public int Id { get { return id; } set { id = value; } }
         public string Name { get { return name; } set { name = value; } }
@@ -339,6 +408,13 @@ namespace ToolboxMenu
         public bool Relative { get { return relative; } set { relative = value; } }
         public bool Elevated {  get { return elevated; } set { elevated = value; } }
         public string Params {  get { return param; } set { param = value; } }
+        public string WorkDir {  get { return workDir; } set { workDir = value; } }
+        /// <summary>Item is pinned as Jump List task (attribute "task")</summary>
+        public bool Task { get; set; }
+        /// <summary>Icon path from config (attribute "ico")</summary>
+        public string Ico { get; set; }
+        /// <summary>Stable item identifier used by Jump List</summary>
+        public string Key { get { return JumpListManager.ComputeKey(this); } }
         /// <summary>
         /// Constructor
         /// </summary>
@@ -392,6 +468,27 @@ namespace ToolboxMenu
         }
 
         /// <summary>
+        /// 
+        /// </summary>
+        /// <param name="_id">Item Id</param>
+        /// <param name="_name">Item Name</param>
+        /// <param name="_path">Path</param>
+        /// <param name="_param">Parameters for programm</param>
+        /// <param name="_relative">Using relative</param>
+        /// <param name="_elevated">Progrm require elevated privileges</param>
+        /// <param name="_cwd">Working directory</param>
+        public cnfItem(int _id, string _name, string _path, string _param, bool _relative = false, bool _elevated = false, string _cwd = "")
+        {
+            id = _id;
+            name = _name;
+            path = _path;
+            param = _param;
+            relative = _relative;
+            elevated = _elevated;
+            workDir = _cwd;
+        }
+
+        /// <summary>
         /// Empty constructor
         /// </summary>
         public cnfItem()
@@ -430,6 +527,32 @@ namespace ToolboxMenu
         {
             list.Add(new cnfItem(id, name, path, param, relative, elevated));
             counter++;
+        }
+
+        public void Add(int id, string name, string path, string param, bool relative, bool elevated, string cwd)
+        {
+            list.Add(new cnfItem(id, name, path, param, relative, elevated, cwd));
+            counter++;
+        }
+
+        public void Add(cnfItem item)
+        {
+            list.Add(item);
+            counter++;
+        }
+
+        public IEnumerable<cnfItem> Items { get { return list; } }
+
+        /// <summary>
+        /// Returns first item with given key or null.
+        /// </summary>
+        public cnfItem FindByKey(string key)
+        {
+            foreach (cnfItem it in list)
+            {
+                if (it.Key == key) return it;
+            }
+            return null;
         }
 
         public cnfItem this[int id]
